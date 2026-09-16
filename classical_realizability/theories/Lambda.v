@@ -7,9 +7,13 @@ Proof.
 intros; now destruct e.
 Qed.
 
-Axiom instr : Set.
+Class Instr := { instr : Set }.
 
-Module Core.
+Coercion instr : Instr >-> Sortclass.
+
+Section Core.
+
+Variable instr : Instr.
 
 Inductive term : Type :=
   | tRel : nat -> term
@@ -559,21 +563,8 @@ End Core.
 
 Module Extra.
 
-Import Core.
-
 #[global] Hint Opaque subst_term: rewrite.
 
 #[global] Hint Opaque ren_term: rewrite.
 
 End Extra.
-
-Module interface.
-
-Export Core.
-
-Export Extra.
-
-End interface.
-
-Export interface.
-
