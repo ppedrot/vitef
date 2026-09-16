@@ -1,0 +1,7 @@
+-R theories ZFKrivine
+theories/core.v
+theories/unscoped.v
+theories/Lambda.v
+theories/Formula.v
+theories/Machine.v
+theories/aczel.v
