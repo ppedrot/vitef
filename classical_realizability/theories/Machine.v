@@ -1,4 +1,6 @@
-From ZFKrivine Require Import Lambda.
+From ZFKrivine Require Import unscoped Lambda.
+
+Set Primitive Projections.
 
 (*
 Class Algebra (I : Instr) (Λ : Type) (Π : Type) := {
@@ -44,3 +46,24 @@ Class Reduction {I Λ Π} (A : Algebra I Λ Π) := {
   red : Λ * Π -> Λ * Π -> Prop;
 }.
 *)
+
+Record process {I : Instr} := pack { ptrm : term; pstk : stack }.
+
+Arguments pack {I}.
+
+Notation "⟨ t | π ⟩" := (pack t π) (format "⟨ t  |  π ⟩").
+
+Notation "∅" := sNil.
+Notation "t · π" := (sCons t π) (at level 45, right associativity).
+
+Class InstrReduction (I : Instr) := { instr_red : instr -> stack -> process -> Prop }.
+
+Arguments instr_red {I IR} : rename.
+
+Inductive step {I : Instr} {IR : InstrReduction I} : process -> process -> Prop :=
+| step_prim : forall i π p, instr_red i π p -> step ⟨tInstr i | π⟩ p
+| step_push : forall t u π, step ⟨tApp t u | π⟩ ⟨t | u · π⟩
+| step_grab : forall t u π, step ⟨tLambda t | u · π⟩ ⟨subst_term (scons u ids) t | π⟩
+| step_save : forall t π, step ⟨ tCallcc | t · π ⟩ ⟨t | tThrow π · π⟩
+| step_drop : forall t π ρ, step ⟨ tThrow π | t · ρ ⟩ ⟨t | π⟩
+.
