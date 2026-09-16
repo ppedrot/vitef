@@ -2,23 +2,18 @@ From Corelib Require Import Equality.
 From Stdlib Require Import Setoid Morphisms Relation_Definitions.
 From ZFKrivine Require Import core unscoped.
 
-Lemma ap : forall {A B} (f : A -> B) {x y : A} (e : x = y), f x = f y.
-Proof.
-intros; now destruct e.
-Qed.
-
 Class Instr := { instr : Set }.
 
 Coercion instr : Instr >-> Sortclass.
 
 Section Core.
 
-Variable instr : Instr.
+Context {instr : Instr}.
 
 Inductive term : Type :=
   | tRel : nat -> term
   | tInstr : instr -> term
-  | tLambda : term -> term -> term
+  | tLambda : term -> term
   | tApp : term -> term -> term
   | tCallcc : term
   | tThrow : stack -> term
@@ -32,11 +27,10 @@ Proof.
 exact (eq_trans eq_refl (ap (fun x => tInstr x) H0)).
 Qed.
 
-Lemma congr_tLambda {s0 : term} {s1 : term} {t0 : term} {t1 : term}
-  (H0 : s0 = t0) (H1 : s1 = t1) : tLambda s0 s1 = tLambda t0 t1.
+Lemma congr_tLambda {s0 : term} {t0 : term} (H0 : s0 = t0) :
+  tLambda s0 = tLambda t0.
 Proof.
-exact (eq_trans (eq_trans eq_refl (ap (fun x => tLambda x s1) H0))
-         (ap (fun x => tLambda t0 x) H1)).
+exact (eq_trans eq_refl (ap (fun x => tLambda x) H0)).
 Qed.
 
 Lemma congr_tApp {s0 : term} {s1 : term} {t0 : term} {t1 : term}
@@ -78,8 +72,7 @@ Fixpoint ren_term (xi_term : nat -> nat) (s : term) {struct s} : term :=
   match s with
   | tRel s0 => tRel (xi_term s0)
   | tInstr s0 => tInstr s0
-  | tLambda s0 s1 =>
-      tLambda (ren_term xi_term s0) (ren_term (upRen_term_term xi_term) s1)
+  | tLambda s0 => tLambda (ren_term (upRen_term_term xi_term) s0)
   | tApp s0 s1 => tApp (ren_term xi_term s0) (ren_term xi_term s1)
   | tCallcc => tCallcc
   | tThrow s0 => tThrow (ren_stack xi_term s0)
@@ -100,9 +93,7 @@ term :=
   match s with
   | tRel s0 => sigma_term s0
   | tInstr s0 => tInstr s0
-  | tLambda s0 s1 =>
-      tLambda (subst_term sigma_term s0)
-        (subst_term (up_term_term sigma_term) s1)
+  | tLambda s0 => tLambda (subst_term (up_term_term sigma_term) s0)
   | tApp s0 s1 => tApp (subst_term sigma_term s0) (subst_term sigma_term s1)
   | tCallcc => tCallcc
   | tThrow s0 => tThrow (subst_stack sigma_term s0)
@@ -131,9 +122,9 @@ subst_term sigma_term s = s :=
   match s with
   | tRel s0 => Eq_term s0
   | tInstr s0 => congr_tInstr (eq_refl s0)
-  | tLambda s0 s1 =>
-      congr_tLambda (idSubst_term sigma_term Eq_term s0)
-        (idSubst_term (up_term_term sigma_term) (upId_term_term _ Eq_term) s1)
+  | tLambda s0 =>
+      congr_tLambda
+        (idSubst_term (up_term_term sigma_term) (upId_term_term _ Eq_term) s0)
   | tApp s0 s1 =>
       congr_tApp (idSubst_term sigma_term Eq_term s0)
         (idSubst_term sigma_term Eq_term s1)
@@ -166,10 +157,10 @@ ren_term xi_term s = ren_term zeta_term s :=
   match s with
   | tRel s0 => ap (tRel) (Eq_term s0)
   | tInstr s0 => congr_tInstr (eq_refl s0)
-  | tLambda s0 s1 =>
-      congr_tLambda (extRen_term xi_term zeta_term Eq_term s0)
+  | tLambda s0 =>
+      congr_tLambda
         (extRen_term (upRen_term_term xi_term) (upRen_term_term zeta_term)
-           (upExtRen_term_term _ _ Eq_term) s1)
+           (upExtRen_term_term _ _ Eq_term) s0)
   | tApp s0 s1 =>
       congr_tApp (extRen_term xi_term zeta_term Eq_term s0)
         (extRen_term xi_term zeta_term Eq_term s1)
@@ -203,10 +194,10 @@ subst_term sigma_term s = subst_term tau_term s :=
   match s with
   | tRel s0 => Eq_term s0
   | tInstr s0 => congr_tInstr (eq_refl s0)
-  | tLambda s0 s1 =>
-      congr_tLambda (ext_term sigma_term tau_term Eq_term s0)
+  | tLambda s0 =>
+      congr_tLambda
         (ext_term (up_term_term sigma_term) (up_term_term tau_term)
-           (upExt_term_term _ _ Eq_term) s1)
+           (upExt_term_term _ _ Eq_term) s0)
   | tApp s0 s1 =>
       congr_tApp (ext_term sigma_term tau_term Eq_term s0)
         (ext_term sigma_term tau_term Eq_term s1)
@@ -239,11 +230,11 @@ Fixpoint compRenRen_term (xi_term : nat -> nat) (zeta_term : nat -> nat)
   match s with
   | tRel s0 => ap (tRel) (Eq_term s0)
   | tInstr s0 => congr_tInstr (eq_refl s0)
-  | tLambda s0 s1 =>
-      congr_tLambda (compRenRen_term xi_term zeta_term rho_term Eq_term s0)
+  | tLambda s0 =>
+      congr_tLambda
         (compRenRen_term (upRen_term_term xi_term)
            (upRen_term_term zeta_term) (upRen_term_term rho_term)
-           (up_ren_ren _ _ _ Eq_term) s1)
+           (up_ren_ren _ _ _ Eq_term) s0)
   | tApp s0 s1 =>
       congr_tApp (compRenRen_term xi_term zeta_term rho_term Eq_term s0)
         (compRenRen_term xi_term zeta_term rho_term Eq_term s1)
@@ -283,12 +274,11 @@ subst_term tau_term (ren_term xi_term s) = subst_term theta_term s :=
   match s with
   | tRel s0 => Eq_term s0
   | tInstr s0 => congr_tInstr (eq_refl s0)
-  | tLambda s0 s1 =>
+  | tLambda s0 =>
       congr_tLambda
-        (compRenSubst_term xi_term tau_term theta_term Eq_term s0)
         (compRenSubst_term (upRen_term_term xi_term) (up_term_term tau_term)
            (up_term_term theta_term) (up_ren_subst_term_term _ _ _ Eq_term)
-           s1)
+           s0)
   | tApp s0 s1 =>
       congr_tApp (compRenSubst_term xi_term tau_term theta_term Eq_term s0)
         (compRenSubst_term xi_term tau_term theta_term Eq_term s1)
@@ -339,12 +329,11 @@ ren_term zeta_term (subst_term sigma_term s) = subst_term theta_term s :=
   match s with
   | tRel s0 => Eq_term s0
   | tInstr s0 => congr_tInstr (eq_refl s0)
-  | tLambda s0 s1 =>
+  | tLambda s0 =>
       congr_tLambda
-        (compSubstRen_term sigma_term zeta_term theta_term Eq_term s0)
         (compSubstRen_term (up_term_term sigma_term)
            (upRen_term_term zeta_term) (up_term_term theta_term)
-           (up_subst_ren_term_term _ _ _ Eq_term) s1)
+           (up_subst_ren_term_term _ _ _ Eq_term) s0)
   | tApp s0 s1 =>
       congr_tApp
         (compSubstRen_term sigma_term zeta_term theta_term Eq_term s0)
@@ -400,12 +389,11 @@ subst_term tau_term (subst_term sigma_term s) = subst_term theta_term s :=
   match s with
   | tRel s0 => Eq_term s0
   | tInstr s0 => congr_tInstr (eq_refl s0)
-  | tLambda s0 s1 =>
+  | tLambda s0 =>
       congr_tLambda
-        (compSubstSubst_term sigma_term tau_term theta_term Eq_term s0)
         (compSubstSubst_term (up_term_term sigma_term)
            (up_term_term tau_term) (up_term_term theta_term)
-           (up_subst_subst_term_term _ _ _ Eq_term) s1)
+           (up_subst_subst_term_term _ _ _ Eq_term) s0)
   | tApp s0 s1 =>
       congr_tApp
         (compSubstSubst_term sigma_term tau_term theta_term Eq_term s0)
@@ -582,10 +570,10 @@ Fixpoint rinst_inst_term (xi_term : nat -> nat) (sigma_term : nat -> term)
   match s with
   | tRel s0 => Eq_term s0
   | tInstr s0 => congr_tInstr (eq_refl s0)
-  | tLambda s0 s1 =>
-      congr_tLambda (rinst_inst_term xi_term sigma_term Eq_term s0)
+  | tLambda s0 =>
+      congr_tLambda
         (rinst_inst_term (upRen_term_term xi_term) (up_term_term sigma_term)
-           (rinstInst_up_term_term _ _ Eq_term) s1)
+           (rinstInst_up_term_term _ _ Eq_term) s0)
   | tApp s0 s1 =>
       congr_tApp (rinst_inst_term xi_term sigma_term Eq_term s0)
         (rinst_inst_term xi_term sigma_term Eq_term s1)
