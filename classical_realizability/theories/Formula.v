@@ -3,8 +3,8 @@ From Stdlib Require Import Setoid Morphisms Relation_Definitions.
 
 Module Core.
 
-Notation term := nat.
-Notation var_term := (fun (x : nat) => x).
+Local Notation term := nat.
+Local Notation var_term := (fun (x : nat) => x).
 
 Definition subst_term (sigma_term : nat -> term) (s : term) : term := sigma_term s.
 
