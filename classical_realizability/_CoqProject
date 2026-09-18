@@ -5,4 +5,5 @@ theories/Lambda.v
 theories/Formula.v
 theories/Machine.v
 theories/Model.v
+theories/Validity.v
 theories/aczel.v
