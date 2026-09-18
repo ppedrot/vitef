@@ -1,0 +1,241 @@
+From ZFKrivine Require Import core unscoped Formula Lambda Machine Model Validity.
+
+Import CombineNotations.
+
+Definition fNot A := fImpl A fBot.
+Definition fMemP x y := fImpl (fMem x y) fBot.
+Definition fExists A := fNot (fForall (fNot A)).
+Definition fAnd A B := fNot (fImpl A (fImpl B fBot)).
+Definition fIff A B := fAnd (fImpl A B) (fImpl B A).
+
+Definition tUnit {I : Instr} := tLambda (tRel 0).
+Definition tExists {I : Instr} t := tLambda (tApp (tRel 0) (ren_term shift t)).
+Definition tPair {I : Instr} t u := tLambda (tApp (tApp (tRel 0) (ren_term shift t)) (ren_term shift u)).
+
+Section Validity.
+
+Context {I IR F} {BS : @BotSpec I IR F}.
+
+Lemma realizes_wkn : forall Σ Γ A X t,
+  [ Σ | Γ ⊢ t : A ] -> [ Σ | Γ,, X ⊢ ren_term shift t : A ].
+Proof.
+intros * rt σ γ π rσ rγ rπ; cbn in *.
+destruct rγ as [r0 rγ].
+rewrite renSubst_term; eapply rt; eauto.
+Qed.
+
+Lemma realizes_exists_intro : forall Σ Γ A t a,
+  [ Σ,, a | subst_ctx shift Γ ⊢ t : A] -> [ Σ | Γ ⊢ tExists t : fExists A ].
+Proof.
+intros * rt.
+eapply realizes_lam.
+intros σ γ π rσ rγ rπ; cbn in *.
+destruct rγ as [r0 rγ].
+eapply bot_step; [constructor|].
+apply r0; exists a; constructor; [|auto].
+intros ρ rρ; rewrite renSubst_term; eapply rt with (σ := a .: σ).
+- constructor; auto.
+- apply interp_ctx_subst, rγ.
+- auto.
+Qed.
+
+Lemma realizes_and_intro : forall Σ Γ A B t u,
+  [ Σ | Γ ⊢ t : A ] -> [ Σ | Γ ⊢ u : B ] ->
+  [ Σ | Γ ⊢ tPair t u : fAnd A B ].
+Proof.
+intros * rt ru.
+apply realizes_lam.
+eapply realizes_app; [|apply realizes_wkn; eassumption].
+eapply realizes_app; [|apply realizes_wkn; eassumption].
+apply realizes_var; reflexivity.
+Qed.
+
+Lemma interp_env_mem : forall Σ σ n a,
+  List.nth_error Σ n = Some a -> interp_env Σ σ -> σ n = a.
+Proof.
+intros Σ σ n; revert Σ σ; induction n as [|n]; intros * rn rσ.
++ destruct Σ as [|x Σ]; cbn in *; [congruence|].
+  injection rn; intros; subst x; apply rσ.
++ destruct Σ as [|x Σ]; cbn in *; [congruence|].
+  eapply IHn with (σ := shift >> σ); [eauto|eapply rσ].
+Qed.
+
+Lemma realizes_mem : forall Σ Γ m n a b,
+  List.nth_error Σ m = Some a ->
+  List.nth_error Σ n = Some b ->
+  (forall σ γ π, interp_env Σ σ -> interp_ctx Γ γ σ -> interp_mem a b π) -> [ Σ | Γ ⊢ tUnit : fMemP m n ].
+Proof.
+intros * ra rb H σ γ π rσ rγ rπ; cbn in *.
+destruct rπ as [t π rt rπ].
+eapply bot_step; [constructor|]; cbn.
+apply rt.
+replace (σ m) with a by (symmetry; eapply interp_env_mem; eassumption).
+replace (σ n) with b by (symmetry; eapply interp_env_mem; eassumption).
+eapply H; eassumption.
+Qed.
+
+Definition vcompr (a : V) (P : V -> stack -> Prop) :=
+  match a with sup X f fπ =>
+    sup {x : X & { π : stack | interp_impl (P (f x)) (interp_mem (f x) a) π }}
+      (fun p => f (projT1 p)) (fun p => proj1_sig (projT2 p))
+  end.
+
+Lemma vcompr_spec : forall a P φ,
+  (forall σ π, P (σ 0) π <-> interp φ σ π) ->
+  [ nil,, a,, vcompr a P | nil ⊢
+    tPair (tLambda (tPair
+      (tLambda (tApp (tRel 1) (tLambda (tRel 1))))
+      (tApp tCallcc (tLambda (tApp (tRel 1) (tRel 0))))))
+        (tLambda (tLambda (tApp (tRel 1) (tLambda (tLambda (tApp (tRel 1) (tApp (tRel 2) (tRel 0)))))))) :
+    fForall (fIff (fMemP 0 1) (fAnd (fMemP 0 2) φ)) ].
+Proof.
+intros * Hφ; apply realizes_forall_intro; intros b.
+apply realizes_and_intro; apply realizes_lam; [apply realizes_and_intro|].
++ eapply realizes_lam.
+  eapply realizes_app; [eapply realizes_var; reflexivity|].
+  intros σ γ π rσ rγ rπ; cbn in *.
+  destruct rσ as (σ0&σ1&?&?); cbn in *; subst.
+  destruct rγ as (r0&_&?).
+  unfold funcomp, shift in *; cbn in *.
+  rewrite σ1 in *; cbn in *.
+  remember (σ 2) as a in *; destruct a as [X f]; cbn in rπ.
+  destruct rπ as [(x&ρ&rρ) [Heq]]; cbn in *; subst ρ.
+  destruct rρ as [t π rt rπ]; cbn in *; subst.
+  destruct rπ as (x'&?&?); subst π.
+  eapply bot_step; [constructor|]; cbn.
+  unfold funcomp; rewrite renSubst_term.
+  rewrite idSubst_term; [|auto].
+  apply r0; exists x'; split; congruence.
++ eapply realizes_app; [eapply realizes_cc|].
+  eapply realizes_lam.
+  eapply realizes_app; [eapply realizes_var; reflexivity|].
+  intros σ γ π rσ rγ rπ; cbn in *.
+  destruct rσ as (σ0&σ1&?&?); cbn in *; subst.
+  destruct rγ as (r0&_&?).
+  unfold funcomp, shift in *; cbn in *.
+  rewrite σ1 in *; cbn in *.
+  remember (σ 2) as a in *; destruct a as [X f]; cbn in rπ.
+  destruct rπ as [(x&ρ&rρ) [Heq]].
+  destruct rρ as [t ρ rt rρ]; cbn in *; subst.
+  destruct rρ as (x'&?&?); subst.
+  apply r0; constructor; [|auto].
+  intros ρ rρ; apply rt; rewrite <- Heq; apply Hφ, rρ.
++ eapply realizes_lam.
+  eapply realizes_app; [eapply realizes_var; reflexivity|].
+  eapply realizes_lam, realizes_lam.
+  eapply realizes_app; [eapply realizes_var; reflexivity|].
+  intros σ γ π rσ rγ rπ; cbn in *.
+  destruct rσ as (σ0&σ1&?&?); cbn in *; subst.
+  destruct rγ as (r0&_&r2&_&?).
+  unfold funcomp, shift in *; cbn in *.
+  rewrite σ1 in *; cbn in *.
+  remember (σ 2) as a in *; destruct a as [X f]; cbn in rπ.
+  destruct rπ as [x [Heq]]; subst.
+  eapply bot_step; [constructor|].
+  apply r2; cbn.
+  unshelve econstructor.
+  - exists x, (γ 0 · fπ x).
+    constructor; cbn; [|eauto].
+    intros ρ rρ; apply r0, Hφ.
+    now rewrite Heq.
+  - cbn; split; auto.
+Qed.
+
+Definition vpair (a b : V) : V := sup (prod bool stack) (fun x => if fst x then a else b) snd.
+
+Lemma vpair_spec : forall a b, [ nil,, a,, b,, vpair a b | nil ⊢ tPair tUnit tUnit : fAnd (fMemP 2 0) (fMemP 1 0) ].
+Proof.
+intros *; apply realizes_and_intro.
++ eapply realizes_mem; try reflexivity.
+  intros σ γ π rσ rγ; cbn in *.
+  destruct rσ as (Hp&Hb&Ha&?); unfold shift, funcomp in *; subst.
+  exists (true, π); cbn; auto.
++ eapply realizes_mem; try reflexivity.
+  intros σ γ π rσ rγ; cbn in *.
+  destruct rσ as (Hp&Hb&Ha&?); unfold shift, funcomp in *; subst.
+  exists (false, π); cbn; auto.
+Qed.
+
+Definition vsubpow (X : U) (f : X -> V) (fπ : X -> stack) (P : X -> stack -> Prop) : V :=
+  sup {x : X & {π : stack | P x π}} (fun p => f (projT1 p)) (fun p => proj1_sig (projT2 p)).
+
+Definition vpower (a : V) :=
+  match a with sup X f fπ =>
+    sup (prod (X -> stack -> Prop) stack) (fun P => vsubpow X f fπ (fst P)) snd
+  end.
+
+Lemma vpower_spec : forall a YYY,
+  [ nil,, a,, vpower a | nil ⊢
+    tExists (tPair
+      tUnit
+      (tPair (tLambda (tPair (tLambda (tApp (tRel 1) (tRel 0)))
+      (tLambda (tApp (tRel 1) (tRel 0)))))
+      (tLambda (tLambda (tApp (tRel 1) (tLambda (tLambda YYY))))))) :
+    fForall (fExists (fAnd (fMemP 0 2)
+      (fForall (fIff (fMemP 0 1) (fAnd (fMemP 0 2) (fMemP 0 4)))))) ].
+Proof.
+intros.
+destruct a as [X f fπ].
+apply realizes_forall_intro; intros b.
+pose (v := vsubpow X f fπ (fun x π => interp (fImpl (fMemP 0 2) (fMem 0 1)) (f x .: (sup X f fπ .: fun _ => b)) π)).
+eapply realizes_exists_intro with v.
+eapply realizes_and_intro.
++ eapply realizes_mem; try reflexivity.
+  intros σ γ π rσ rγ.
+  cbn in *.
+  destruct rσ as (?&?&?&?&?); cbn in *; subst.
+  unfold funcomp, shift in *; cbn in *.
+  eexists (_, π); split; reflexivity.
++ apply realizes_forall_intro; intros c.
+  apply realizes_and_intro.
+  - apply realizes_lam; cbn.
+    apply realizes_and_intro.
+(*
+    * eapply realizes_lam.
+      intros σ γ π rσ rγ _; cbn in *.
+      destruct rσ as (σ0&σ1&?&?&?&_); cbn in *; subst.
+      destruct rγ as (r0&r1&_).
+      unfold funcomp, shift in *; cbn in *.
+      eapply bot_step; [constructor|].
+      replace (γ 0) with (tLambda (γ 0)) by admit.
+
+      apply r1; constructor; [|auto].
+
+      intros ρ rρ.
+      rewrite σ1 in rρ; cbn in rρ.
+      destruct rρ as [(x&θ&rθ) [Hσ0]]; cbn in *; subst θ.
+      destruct rθ as [t θ rt rθ].
+      destruct rθ as (x'&?&?); subst.
+      eapply bot_step; [constructor|]; cbn.
+      rewrite idSubst_term; [|auto].
+      apply r0.
+      rewrite Hσ0; cbn.
+
+      rewrite σ1 in rρ; cbn in rρ.
+      destruct rρ as [(x&θ&rθ) [Hσ0]]; cbn in *; subst θ.
+      destruct rθ as [t θ rt rθ].
+      destruct rθ as (x'&?&?); subst.
+      rewrite Hσ0.
+
+    * eapply realizes_lam.
+      intros σ γ π rσ rγ _; cbn in *.
+      destruct rσ as (σ0&σ1&σ2&σ3&σ4&_); cbn in *; subst.
+      destruct rγ as (r0&r1&_).
+      unfold funcomp, shift in *; cbn in *.
+      eapply bot_step; [constructor|].
+      apply r1; constructor; [|auto].
+      intros ρ rρ; apply r0.
+      rewrite σ1 in rρ; cbn in rρ.
+      destruct rρ as [(x&θ&rθ) []]; cbn in *; subst θ.
+      rewrite σ4; cbn; exists x.
+      admit.
+*)
+    admit.
+    admit.
+  - apply realizes_lam, realizes_lam.
+    eapply realizes_app; [apply realizes_var; reflexivity|].
+    apply realizes_lam, realizes_lam.
+    admit.
+Abort.
+
+End Validity.

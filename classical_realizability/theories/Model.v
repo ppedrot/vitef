@@ -29,8 +29,13 @@ Definition dual (A : stack -> Prop) (t : term) : Prop := forall π, A π -> bot 
 Inductive interp_impl (A B : stack -> Prop) : stack -> Prop :=
 | interp_impl_intro : forall t π, dual A t -> B π -> interp_impl A B (t · π).
 
+Definition interp_mem (a b : V) (π : stack) : Prop :=
+  match b with sup X f fπ => exists x, a = f x /\ π = fπ x end.
+
+(*
 Inductive interp_mem : forall (a b : V) (π : stack), Prop :=
 | interp_mem_intro : forall (X : U) f fπ x, interp_mem (f x) (sup X f fπ) (fπ x).
+*)
 
 (* TODO *)
 Axiom interp_equal : forall (a b : V) (π : stack), Prop.
@@ -119,10 +124,11 @@ Declare Scope formula_scope.
 
 Delimit Scope context_scope with context.
 
-Notation "Γ ,, A" := (cons A Γ%context) (at level 20, A at next level) : context_scope.
+Notation "Γ ,, A" := (cons A Γ%context) (at level 20, left associativity, A at next level) : context_scope.
 
 Notation "[ Σ | Γ ⊢ t : A ]" := (realizes Σ%context Γ%context A t) (t at level 50, A at level 50, format "[  Σ  |  Γ  ⊢  t  :  A  ]").
 Notation "p ∊ ⊥" := (bot p).
+Notation "a ε[ π ] b" := (interp_mem a b π) (at level 70, no associativity, format "a  ε[  π  ]  b").
 
 Class BotSpec {I : Instr} {IR : InstrReduction I} {F : Bot} := {
   bot_step : forall p q, step p q -> F q -> F p;

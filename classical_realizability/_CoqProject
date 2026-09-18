@@ -6,4 +6,5 @@ theories/Formula.v
 theories/Machine.v
 theories/Model.v
 theories/Validity.v
+theories/ZF.v
 theories/aczel.v

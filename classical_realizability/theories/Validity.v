@@ -6,6 +6,18 @@ Section Validity.
 
 Context {I IR F} {BS : @BotSpec I IR F}.
 
+Lemma realizes_var : forall Σ Γ A n, List.nth_error Γ n = Some A -> [ Σ | Γ ⊢ tRel n : A ].
+Proof.
+intros Σ Γ A n; revert Σ Γ A; induction n as [|n];
+intros * rn σ γ π rσ rγ rπ; cbn in *.
++ destruct Γ as [|X Γ]; [congruence|]; cbn in *.
+  injection rn; intros; subst X; now apply rγ.
++ destruct Γ as [|X Γ]; [congruence|]; cbn in *.
+  assert (rr : [ Σ | Γ ⊢ tRel n : A ]) by eauto.
+  apply (rr σ (shift >> γ) π); eauto.
+  apply rγ.
+Qed.
+
 Lemma realizes_lam : forall Σ Γ A B t, [ Σ | Γ,, A ⊢ t : B ] -> [ Σ | Γ ⊢ tLambda t : fImpl A B ].
 Proof.
 intros * rt σ γ π rσ rγ rπ; cbn.
