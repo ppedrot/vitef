@@ -81,4 +81,30 @@ eapply bot_step; [constructor|]; cbn.
 now apply ru.
 Qed.
 
+Lemma realizes_subtype : forall Σ Γ A B t, [ Σ | Γ ⊢ A ≤ B ] -> [ Σ | Γ ⊢ t : A ] -> [ Σ | Γ ⊢ t : B ].
+Proof.
+intros * HAB rt.
+intros σ γ π rσ rγ rπ; cbn in *.
+eapply rt; try eassumption.
+eapply HAB; eassumption.
+Qed.
+
+Lemma subtype_forall_impl : forall Σ Γ A B, [ Σ | Γ ⊢ fForall (fImpl (subst_formula shift A) B) ≤ fImpl A (fForall B) ].
+Proof.
+intros * σ γ π rσ rγ rπ; cbn in *.
+destruct rπ as [t π rt [a rπ]].
+exists a; constructor; [|assumption].
+intros ρ rρ; apply rt.
+apply -> interp_subst in rρ; apply rρ.
+Qed.
+
+Lemma subtype_impl_forall : forall Σ Γ A B, [ Σ | Γ ⊢ fImpl A (fForall B) ≤ fForall (fImpl (subst_formula shift A) B) ].
+Proof.
+intros * σ γ π rσ rγ rπ; cbn in *.
+destruct rπ as [a rπ], rπ as [t π rt rπ].
+constructor; [|now exists a].
+intros ρ rρ; apply rt.
+apply interp_subst, rρ.
+Qed.
+
 End Validity.

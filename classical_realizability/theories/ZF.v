@@ -60,7 +60,22 @@ intros Σ σ n; revert Σ σ; induction n as [|n]; intros * rn rσ.
   eapply IHn with (σ := shift >> σ); [eauto|eapply rσ].
 Qed.
 
-Lemma realizes_mem : forall Σ Γ m n a b,
+Lemma realizes_mem : forall Σ Γ m n a b t,
+  List.nth_error Σ m = Some a ->
+  List.nth_error Σ n = Some b ->
+  (forall σ γ π, interp_env Σ σ -> interp_ctx Γ γ σ -> interp_mem a b π -> ⟨subst_term γ t | π⟩ ∊ ⊥) ->
+  [ Σ | Γ ⊢ t : fMem m n ].
+Proof.
+intros * ra rb H σ γ π rσ rγ rπ; cbn in *.
+assert (Ha : σ m = a) by (eapply interp_env_mem; eauto).
+assert (Hb : σ n = b) by (eapply interp_env_mem; eauto).
+rewrite Ha, Hb in rπ; destruct b as [X f fπ]; cbn in rπ.
+destruct rπ as (x&?&?); subst π.
+eapply H; try eassumption.
+exists x; eauto.
+Qed.
+
+Lemma realizes_memP : forall Σ Γ m n a b,
   List.nth_error Σ m = Some a ->
   List.nth_error Σ n = Some b ->
   (forall σ γ π, interp_env Σ σ -> interp_ctx Γ γ σ -> interp_mem a b π) -> [ Σ | Γ ⊢ tUnit : fMemP m n ].
@@ -93,11 +108,11 @@ intros * Hφ; apply realizes_forall_intro; intros b.
 apply realizes_and_intro; apply realizes_lam; [apply realizes_and_intro|].
 + eapply realizes_lam.
   eapply realizes_app; [eapply realizes_var; reflexivity|].
+  eapply realizes_mem; try reflexivity.
   intros σ γ π rσ rγ rπ; cbn in *.
-  destruct rσ as (σ0&σ1&?&?); cbn in *; subst.
+  destruct rσ as (σ0&σ1&?&?); cbn in *. subst.
   destruct rγ as (r0&_&?).
   unfold funcomp, shift in *; cbn in *.
-  rewrite σ1 in *; cbn in *.
   remember (σ 2) as a in *; destruct a as [X f]; cbn in rπ.
   destruct rπ as [(x&ρ&rρ) [Heq]]; cbn in *; subst ρ.
   destruct rρ as [t π rt rπ]; cbn in *; subst.
@@ -109,11 +124,11 @@ apply realizes_and_intro; apply realizes_lam; [apply realizes_and_intro|].
 + eapply realizes_app; [eapply realizes_cc|].
   eapply realizes_lam.
   eapply realizes_app; [eapply realizes_var; reflexivity|].
+  eapply realizes_mem; try reflexivity.
   intros σ γ π rσ rγ rπ; cbn in *.
   destruct rσ as (σ0&σ1&?&?); cbn in *; subst.
   destruct rγ as (r0&_&?).
   unfold funcomp, shift in *; cbn in *.
-  rewrite σ1 in *; cbn in *.
   remember (σ 2) as a in *; destruct a as [X f]; cbn in rπ.
   destruct rπ as [(x&ρ&rρ) [Heq]].
   destruct rρ as [t ρ rt rρ]; cbn in *; subst.
@@ -124,6 +139,7 @@ apply realizes_and_intro; apply realizes_lam; [apply realizes_and_intro|].
   eapply realizes_app; [eapply realizes_var; reflexivity|].
   eapply realizes_lam, realizes_lam.
   eapply realizes_app; [eapply realizes_var; reflexivity|].
+  eapply realizes_mem; try reflexivity.
   intros σ γ π rσ rγ rπ; cbn in *.
   destruct rσ as (σ0&σ1&?&?); cbn in *; subst.
   destruct rγ as (r0&_&r2&_&?).
@@ -146,11 +162,11 @@ Definition vpair (a b : V) : V := sup (prod bool stack) (fun x => if fst x then 
 Lemma vpair_spec : forall a b, [ nil,, a,, b,, vpair a b | nil ⊢ tPair tUnit tUnit : fAnd (fMemP 2 0) (fMemP 1 0) ].
 Proof.
 intros *; apply realizes_and_intro.
-+ eapply realizes_mem; try reflexivity.
++ eapply realizes_memP; try reflexivity.
   intros σ γ π rσ rγ; cbn in *.
   destruct rσ as (Hp&Hb&Ha&?); unfold shift, funcomp in *; subst.
   exists (true, π); cbn; auto.
-+ eapply realizes_mem; try reflexivity.
++ eapply realizes_memP; try reflexivity.
   intros σ γ π rσ rγ; cbn in *.
   destruct rσ as (Hp&Hb&Ha&?); unfold shift, funcomp in *; subst.
   exists (false, π); cbn; auto.
@@ -164,78 +180,80 @@ Definition vpower (a : V) :=
     sup (prod (X -> stack -> Prop) stack) (fun P => vsubpow X f fπ (fst P)) snd
   end.
 
-Lemma vpower_spec : forall a YYY,
+Lemma vpower_spec : forall a,
   [ nil,, a,, vpower a | nil ⊢
     tExists (tPair
       tUnit
-      (tPair (tLambda (tPair (tLambda (tApp (tRel 1) (tRel 0)))
-      (tLambda (tApp (tRel 1) (tRel 0)))))
-      (tLambda (tLambda (tApp (tRel 1) (tLambda (tLambda YYY))))))) :
+      (tPair
+        (tLambda (tPair (tLambda (tApp (tRel 1) (tLambda (tApp (tRel 0) (tRel 1)))))
+          (tLambda (tApp (tRel 1) (tLambda (tRel 1))))))
+        (tLambda (tLambda (tApp (tRel 1) (tLambda (tLambda (tApp (tRel 0) (tApp (tRel 2) (tRel 1)))))))))) :
     fForall (fExists (fAnd (fMemP 0 2)
       (fForall (fIff (fMemP 0 1) (fAnd (fMemP 0 2) (fMemP 0 4)))))) ].
 Proof.
 intros.
 destruct a as [X f fπ].
 apply realizes_forall_intro; intros b.
-pose (v := vsubpow X f fπ (fun x π => interp (fImpl (fMemP 0 2) (fMem 0 1)) (f x .: (sup X f fπ .: fun _ => b)) π)).
+pose (v := vsubpow X f fπ (fun x π =>
+  interp_impl (interp_impl (interp_mem (f x) b) (fun π => True)) (interp_mem (f x) (sup X f fπ)) π)).
 eapply realizes_exists_intro with v.
 eapply realizes_and_intro.
-+ eapply realizes_mem; try reflexivity.
++ eapply realizes_memP; try reflexivity.
   intros σ γ π rσ rγ.
   cbn in *.
   destruct rσ as (?&?&?&?&?); cbn in *; subst.
   unfold funcomp, shift in *; cbn in *.
   eexists (_, π); split; reflexivity.
 + apply realizes_forall_intro; intros c.
-  apply realizes_and_intro.
-  - apply realizes_lam; cbn.
-    apply realizes_and_intro.
-(*
-    * eapply realizes_lam.
-      intros σ γ π rσ rγ _; cbn in *.
-      destruct rσ as (σ0&σ1&?&?&?&_); cbn in *; subst.
-      destruct rγ as (r0&r1&_).
-      unfold funcomp, shift in *; cbn in *.
-      eapply bot_step; [constructor|].
-      replace (γ 0) with (tLambda (γ 0)) by admit.
-
-      apply r1; constructor; [|auto].
-
-      intros ρ rρ.
-      rewrite σ1 in rρ; cbn in rρ.
-      destruct rρ as [(x&θ&rθ) [Hσ0]]; cbn in *; subst θ.
-      destruct rθ as [t θ rt rθ].
-      destruct rθ as (x'&?&?); subst.
-      eapply bot_step; [constructor|]; cbn.
-      rewrite idSubst_term; [|auto].
-      apply r0.
-      rewrite Hσ0; cbn.
-
-      rewrite σ1 in rρ; cbn in rρ.
-      destruct rρ as [(x&θ&rθ) [Hσ0]]; cbn in *; subst θ.
-      destruct rθ as [t θ rt rθ].
-      destruct rθ as (x'&?&?); subst.
-      rewrite Hσ0.
-
-    * eapply realizes_lam.
-      intros σ γ π rσ rγ _; cbn in *.
-      destruct rσ as (σ0&σ1&σ2&σ3&σ4&_); cbn in *; subst.
-      destruct rγ as (r0&r1&_).
-      unfold funcomp, shift in *; cbn in *.
-      eapply bot_step; [constructor|].
-      apply r1; constructor; [|auto].
-      intros ρ rρ; apply r0.
-      rewrite σ1 in rρ; cbn in rρ.
-      destruct rρ as [(x&θ&rθ) []]; cbn in *; subst θ.
-      rewrite σ4; cbn; exists x.
-      admit.
-*)
-    admit.
-    admit.
+  apply realizes_and_intro; [apply realizes_lam, realizes_and_intro; cbn|].
+  - eapply realizes_lam.
+    eapply realizes_app; [eapply realizes_var; reflexivity|].
+    eapply realizes_mem; try reflexivity.
+    intros σ γ π rσ rγ rπ; cbn in *.
+    destruct rσ as (σ0&σ1&?&?&?&_); cbn in *; subst.
+    destruct rγ as (r0&r1&_).
+    unfold funcomp, shift in *; cbn in *.
+    destruct rπ as [(x&ρ&rρ) [Hσ0]]; cbn in *; subst ρ.
+    destruct rρ as [t π rt rπ]; cbn in *.
+    destruct rπ as (x'&?&?); subst.
+    eapply bot_step; [constructor|]; cbn.
+    eapply bot_step; [constructor|]; cbn.
+    apply rt; constructor; [|auto].
+    intros ρ rρ.
+    rewrite renSubst_term; cbn.
+    rewrite idSubst_term; [|auto].
+    apply r0.
+    now rewrite Hσ0.
+  - eapply realizes_lam.
+    eapply realizes_app; [eapply realizes_var; reflexivity|].
+    eapply realizes_mem; try reflexivity.
+    intros σ γ π rσ rγ rπ; cbn in *.
+    destruct rσ as (σ0&σ1&σ2&σ3&σ4&_); cbn in *; subst.
+    destruct rγ as (r0&r1&_).
+    unfold funcomp, shift in *; cbn in *.
+    destruct rπ as [(x&ρ&rρ) [Hσ0]]; cbn in *; subst ρ.
+    destruct rρ as [t π rt rπ]; cbn in *.
+    destruct rπ as (x'&?&?); subst.
+    eapply bot_step; [constructor|].
+    rewrite renSubst_term; cbn.
+    rewrite idSubst_term; [|auto].
+    apply r0.
+    rewrite Hσ0, σ4; cbn; eauto.
   - apply realizes_lam, realizes_lam.
     eapply realizes_app; [apply realizes_var; reflexivity|].
     apply realizes_lam, realizes_lam.
-    admit.
-Abort.
+    eapply realizes_app; [apply realizes_var; reflexivity|].
+    eapply realizes_mem; try reflexivity.
+    intros σ γ π rσ rγ rπ; cbn in *.
+    destruct rσ as (σ0&σ1&σ2&σ3&σ4&_); cbn in *; subst.
+    destruct rγ as (_&r1&r2&_&?); cbn in *.
+    unfold funcomp, shift in *; cbn in *.
+    destruct rπ as (x&?&?).
+    eapply bot_step; [constructor|].
+    apply r2; rewrite σ1; cbn.
+    unshelve eexists; [exists x, (γ 1 · π)|split; cbn; auto].
+    cbn; constructor; cbn; [|now eauto].
+    rewrite <- H0; apply r1.
+Qed.
 
 End Validity.

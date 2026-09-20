@@ -44,9 +44,9 @@ Fixpoint interp (A : formula) (σ : nat -> V) : stack -> Prop :=
 match A with
 | fBot => fun π => True
 | fForall A => fun π => exists a : V, interp A (scons a σ) π
-| fImpl A B => fun π => interp_impl (interp A σ) (interp B σ) π
-| fMem x y => fun π => interp_mem (σ x) (σ y) π
-| fEqual x y => fun π => interp_equal (σ x) (σ y) π
+| fImpl A B => interp_impl (interp A σ) (interp B σ)
+| fMem x y => interp_mem (σ x) (σ y)
+| fEqual x y => interp_equal (σ x) (σ y)
 end.
 
 Fixpoint interp_env (Σ : list V) (σ : nat -> V) : Prop := match Σ with
@@ -117,6 +117,10 @@ Definition realizes (Σ : list V) (Γ : list formula) (A : formula) (t : term) :
   forall σ γ π,
     interp_env Σ σ -> interp_ctx Γ γ σ -> interp A σ π -> bot ⟨subst_term γ t | π⟩.
 
+Definition subtype (Σ : list V) (Γ : list formula) (A B : formula):=
+  forall σ γ π,
+    interp_env Σ σ -> interp_ctx Γ γ σ -> interp B σ π -> interp A σ π.
+
 End Model.
 
 Declare Scope context_scope.
@@ -127,6 +131,7 @@ Delimit Scope context_scope with context.
 Notation "Γ ,, A" := (cons A Γ%context) (at level 20, left associativity, A at next level) : context_scope.
 
 Notation "[ Σ | Γ ⊢ t : A ]" := (realizes Σ%context Γ%context A t) (t at level 50, A at level 50, format "[  Σ  |  Γ  ⊢  t  :  A  ]").
+Notation "[ Σ | Γ ⊢ A ≤ B ]" := (subtype Σ%context Γ%context A B) (at level 0, A at level 50, B at level 50, format "[  Σ  |  Γ  ⊢  A  ≤  B  ]").
 Notation "p ∊ ⊥" := (bot p).
 Notation "a ε[ π ] b" := (interp_mem a b π) (at level 70, no associativity, format "a  ε[  π  ]  b").
 
