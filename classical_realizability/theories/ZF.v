@@ -301,4 +301,111 @@ eapply realizes_and_intro.
     rewrite <- H0; apply r1.
 Qed.
 
+Definition vcoll (a : V) (P : dom a -> V) : V :=
+  sup (dom a) (fun x => P x) (fun x => out a x).
+(* vcoll a φ := { d : V | forall c : dom a, forall t : term, ⊩ t : φ{img a c, d} *)
+
+(* [P] is such that [⊢ ∀xεa. φ{x, P x}] *)
+Definition reflectf a (P : dom a -> V) (φ : formula) : Prop :=
+  (forall (x : dom a) σ c π, interp φ (P x .: (img a x .: σ)) π -> interp φ (c .: (img a x .: σ)) π).
+
+Lemma vcoll_spec_aux : forall Γ a (P : dom a -> V) φ,
+  reflectf a P φ ->
+  [ nil,, a,, vcoll a P | Γ ⊢ tUnit :
+    fForall (fImpl (fForall (fImpl φ (fMem 0 2))) (fForall (fImpl φ (fMem 1 3)))) ].
+Proof.
+intros * HP.
+apply realizes_forall_intro; intros b.
+apply realizes_lam.
+eapply realizes_subtype; [|apply realizes_var; reflexivity].
+intros σ γ π rσ rγ rπ; cbn in *.
+destruct rσ as (σ0&σ1&σ2&?); cbn in *.
+destruct rγ as (_&?); cbn in *.
+unfold funcomp, shift in *; cbn in *.
+destruct rπ as [c rπ].
+destruct rπ as [t π rt rπ].
+rewrite σ2 in rπ; apply interp_mem_spec in rπ.
+destruct rπ as (x&Hσ0&?); subst.
+exists (P x); constructor.
++ intros π rπ; apply rt.
+  eapply interp_ext, HP, interp_ext, rπ.
+   - intros [|[|]]; cbn; [reflexivity|symmetry; apply Hσ0|].
+     instantiate (1 := shift >> σ); reflexivity.
+   - intros [|[|]]; cbn; auto.
++ rewrite σ1; cbn; exists x; auto.
+Qed.
+
+Definition tContra t := tLambda (tLambda (tApp (tRel 1) (tApp (ren_term (shift >> shift) t) (tRel 0)))).
+
+Lemma realizes_contrapositive : forall Σ Γ A B t,
+  [Σ | Γ ⊢ t : fImpl A B] ->
+  [Σ | Γ ⊢ tContra t : fImpl (fNot B) (fNot A)].
+Proof.
+intros * rt.
+do 2 apply realizes_lam.
+eapply realizes_app; [apply realizes_var; reflexivity|].
+eapply realizes_app; [|apply realizes_var; reflexivity].
+rewrite <- renRen_term.
+now do 2 eapply realizes_wkn.
+Qed.
+
+Lemma realizes_inst : forall Σ Γ A a t,
+  [Σ | Γ ⊢ t : A] -> [Σ,, a | subst_ctx shift Γ ⊢ t : subst_formula shift A].
+Proof.
+intros * rt σ γ π rσ rγ rπ.
+apply rt with (σ := shift >> σ).
++ apply rσ.
++ now apply interp_ctx_subst.
++ now apply interp_subst.
+Qed.
+
+Definition em := forall A, A + (A -> False).
+
+Goal em -> forall a φ,
+  {P : dom a -> V | reflectf a P φ}.
+Proof.
+intros em a φ.
+unfold reflectf.
+pose (v₀ := sup False (False_rect _) (False_rect _)).
+assert (dp : forall (P : V * stack * (nat -> V) -> Prop), {b | forall c, P b -> P c}).
+{ intros P.
+  destruct (em {b | ~ P b}) as [[b]|k].
+  + exists b; intuition.
+  + exists (v₀, sNil, fun _ => v₀); intros c Hc; destruct (em (P c)); [auto|].
+    elim k; exists c; auto. }
+pose (Q := fun (x : dom a) (p : V * stack * (nat -> V)) =>
+  forall (c := fst (fst p)) (π := snd (fst p)) (σ := snd p), interp φ (c .: (img a x .: σ)) π).
+assert (f : forall x : dom a, {b | forall c, Q x b -> Q x c}).
+{ intros x; apply dp. }
+exists (fun p => fst (fst (proj1_sig (f p)))).
+intros x σ c π rπ.
+destruct (f x) as [b Hb]; cbn in *.
+apply (Hb (c, π, σ)).
+unfold Q.
+Abort.
+
+Lemma vcoll_spec : forall a (P : dom a -> V) φ XXX,
+  reflectf a P φ ->
+  [nil,, a,, vcoll a P | nil ⊢
+    tLambda (tContra (tLambda (tLambda (tApp (tRel 2) (tApp (tApp (tApp tUnit XXX) XXX) XXX))))) :
+      fForall (fImpl (fMemP 0 2) (fImpl (fExists φ) (fExists (fAnd (fMemP 0 2) φ)))) ].
+Proof.
+intros * HP.
+eapply realizes_forall_intro; intros b.
+apply realizes_lam.
+unfold fExists; apply realizes_contrapositive.
+apply realizes_lam, realizes_forall_intro; intros c; apply realizes_lam.
+match goal with [ |- [_ | ?Γ ⊢ _ : _ ] ] =>
+assert (prf : [nil,, a,, vcoll a P | Γ ⊢ tUnit : fForall (fImpl (fForall (fImpl φ (fMem 0 2))) (fForall (fImpl φ (fMem 1 3)))) ])
+end.
+{ apply vcoll_spec_aux; auto. }
+apply realizes_inst with (a := b) in prf.
+apply realizes_inst with (a := c) in prf.
+cbn in prf.
+eapply realizes_app; [apply realizes_var; reflexivity|]; unfold Core.subst_term, shift.
+eapply realizes_app; [eapply realizes_app; [eapply realizes_app|]|].
++ eapply realizes_subtype.
+  2:{ unfold Core.subst_term, funcomp, shift in *; cbn in *.
+Abort.
+
 End Validity.
