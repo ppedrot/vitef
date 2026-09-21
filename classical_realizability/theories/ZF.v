@@ -2,6 +2,10 @@ From ZFKrivine Require Import core unscoped Formula Lambda Machine Model Validit
 
 Import CombineNotations.
 
+Definition dom {I : Instr} (a : V) : U := match a with sup X f fπ => X end.
+Definition img {I : Instr} (a : V) (x : dom a) : V := match a return dom a -> V with sup X f fπ => f end x.
+Definition out {I : Instr} (a : V) (x : dom a) : stack := match a return dom a -> stack with sup X f fπ => fπ end x.
+
 Definition fNot A := fImpl A fBot.
 Definition fMemP x y := fImpl (fMem x y) fBot.
 Definition fExists A := fNot (fForall (fNot A)).
@@ -48,6 +52,12 @@ apply realizes_lam.
 eapply realizes_app; [|apply realizes_wkn; eassumption].
 eapply realizes_app; [|apply realizes_wkn; eassumption].
 apply realizes_var; reflexivity.
+Qed.
+
+Lemma interp_mem_spec : forall a b π,
+  interp_mem a b π <-> exists x : dom b, a = img b x /\ π = out b x.
+Proof.
+intros a [X f fπ]; split; cbn; auto.
 Qed.
 
 Lemma interp_env_mem : forall Σ σ n a,
@@ -170,6 +180,41 @@ intros *; apply realizes_and_intro.
   intros σ γ π rσ rγ; cbn in *.
   destruct rσ as (Hp&Hb&Ha&?); unfold shift, funcomp in *; subst.
   exists (false, π); cbn; auto.
+Qed.
+
+Definition vunion (a : V) : V :=
+  sup {x : dom a & dom (img a x)} (fun p => img (img a (projT1 p)) (projT2 p))
+    (fun p => out (img a (projT1 p)) (projT2 p)).
+
+Lemma vunion_spec : forall a,
+  [ nil,, a,, vunion a | nil ⊢
+    tLambda (tLambda (tLambda (tApp (tRel 2) (tApp (tRel 1) (tRel 0))))) :
+    fForall (fImpl (fMemP 0 2) (fForall (fImpl (fMemP 0 1) (fMemP 0 2)))) ].
+Proof.
+intros *.
+apply realizes_forall_intro; intros b; cbn.
+apply realizes_lam.
+apply realizes_forall_intro; intros c; cbn.
+do 2 apply realizes_lam.
+unfold Core.subst_term, shift; cbn.
+eapply realizes_app; [eapply realizes_var; reflexivity|].
+eapply realizes_mem; try reflexivity.
+intros σ γ π rσ rγ rπ; cbn in *.
+destruct rσ as (σ0&σ1&σ2&σ3&?); cbn in *; subst.
+destruct rγ as (r0&r1&r2&_).
+unfold funcomp, shift in *; cbn in *.
+apply interp_mem_spec in rπ; destruct rπ as (x&Hσ1&?); subst π.
+eapply bot_step; [constructor|].
+cbn; eapply r1.
+constructor; [|auto].
+intros ρ rρ.
+apply interp_mem_spec in rρ; destruct rρ as (y&?&?); subst ρ.
+apply r0, interp_mem_spec; rewrite σ2; cbn.
+unshelve eexists; [exists x|].
++ rewrite <- Hσ1; exact y.
++ cbn; split.
+  - destruct Hσ1; cbn; auto.
+  - destruct Hσ1; cbn; auto.
 Qed.
 
 Definition vsubpow (X : U) (f : X -> V) (fπ : X -> stack) (P : X -> stack -> Prop) : V :=
