@@ -301,18 +301,34 @@ eapply realizes_and_intro.
     rewrite <- H0; apply r1.
 Qed.
 
-Definition vcoll (a : V) (P : dom a -> V) : V :=
-  sup (dom a) (fun x => P x) (fun x => out a x).
+Definition vcoll (a : V) (P : dom a -> term -> V) : V :=
+  sup (prod (dom a) term) (fun p => P (fst p) (snd p)) (fun p => out a (fst p)).
 (* vcoll a φ := { d : V | forall c : dom a, forall t : term, ⊩ t : φ{img a c, d} *)
 
 (* [P] is such that [⊢ ∀xεa. φ{x, P x}] *)
-Definition reflectf a (P : dom a -> V) (φ : formula) : Prop :=
-  (forall (x : dom a) σ c π, interp φ (P x .: (img a x .: σ)) π -> interp φ (c .: (img a x .: σ)) π).
+Definition reflectf Σ a (P : dom a -> term -> V) (φ : formula) : Prop :=
+  (forall (x : dom a) σ c t, interp_env Σ σ -> dual (interp φ (c .: (img a x .: σ))) t -> dual (interp φ (P x t .: (img a x .: σ))) t).
 
-Lemma vcoll_spec_aux : forall Γ a (P : dom a -> V) φ,
-  reflectf a P φ ->
-  [ nil,, a,, vcoll a P | Γ ⊢ tUnit :
-    fForall (fImpl (fForall (fImpl φ (fMem 0 2))) (fForall (fImpl φ (fMem 1 3)))) ].
+Lemma dual_interp_ext : forall A σ σ' t,
+  (forall n, σ n = σ' n) -> dual (interp A σ) t -> dual (interp A σ') t.
+Proof.
+intros * Hσ rt π rπ.
+eapply rt, interp_ext, rπ.
+intros; auto.
+Qed.
+
+Lemma dual_interp_subst : forall A σ σ' t,
+  dual (interp (subst_formula σ A) σ') t <-> dual (interp A (σ >> σ')) t.
+Proof.
+intros *; split; intros rt π rπ.
++ apply interp_subst in rπ; eauto.
++ apply rt, interp_subst; eauto.
+Qed.
+
+Lemma vcoll_spec_aux : forall Σ Γ a (P : dom a -> term -> V) φ (τ := Core.up_term_term (Core.up_term_term (shift >> shift))),
+  reflectf Σ a P φ ->
+  [ Σ,, a,, vcoll a P | Γ ⊢ tUnit :
+    fForall (fImpl (fForall (fImpl (subst_formula τ φ) (fMem 0 2))) (fForall (fImpl (subst_formula τ φ) (fMem 1 3)))) ].
 Proof.
 intros * HP.
 apply realizes_forall_intro; intros b.
@@ -326,13 +342,14 @@ destruct rπ as [c rπ].
 destruct rπ as [t π rt rπ].
 rewrite σ2 in rπ; apply interp_mem_spec in rπ.
 destruct rπ as (x&Hσ0&?); subst.
-exists (P x); constructor.
-+ intros π rπ; apply rt.
-  eapply interp_ext, HP, interp_ext, rπ.
-   - intros [|[|]]; cbn; [reflexivity|symmetry; apply Hσ0|].
-     instantiate (1 := shift >> σ); reflexivity.
-   - intros [|[|]]; cbn; auto.
-+ rewrite σ1; cbn; exists x; auto.
+exists (P x t); constructor.
++ apply dual_interp_subst.
+  apply -> dual_interp_subst in rt.
+  eapply dual_interp_ext, HP with (σ := shift >> shift >> shift >> σ), dual_interp_ext, rt.
+  - intros [|[|]]; cbn; [reflexivity| |]; auto.
+  - cbn; auto.
+  - intros [|[|]]; cbn; [reflexivity| |]; auto.
++ rewrite σ1; cbn; exists (x, t); auto.
 Qed.
 
 Definition tContra t := tLambda (tLambda (tApp (tRel 1) (tApp (ren_term (shift >> shift) t) (tRel 0)))).
@@ -361,34 +378,81 @@ Qed.
 
 Definition em := forall A, A + (A -> False).
 
-Goal em -> forall a φ,
-  {P : dom a -> V | reflectf a P φ}.
+Fixpoint fv_formula (A : formula) (n : nat) : Prop :=
+match A with
+| fBot => False
+| fForall A => fv_formula A (S n)
+| fImpl A B => fv_formula A n \/ fv_formula B n
+| fMem x y => n = x \/ n = y
+| fEqual x y => n = x \/ n = y
+end.
+
+Lemma interp_fv_ext : forall A σ σ' π,
+  (forall n, fv_formula A n -> σ n = σ' n) -> interp A σ π -> interp A σ' π.
 Proof.
-intros em a φ.
+induction A; intros σ σ' π Hσ rπ; cbn in *; auto.
++ destruct rπ as [x rπ]; exists x; eapply IHA; [|eauto].
+  intros [|n]; eauto.
++ destruct rπ as [t π rt rπ]; constructor.
+  - intros ρ rρ; eapply rt, IHA1; [|eauto].
+    intros; symmetry; eauto.
+  - eapply IHA2; [|eauto]; eauto.
++ rewrite <- (Hσ n); [|auto].
+  rewrite <- (Hσ n0); auto.
++ rewrite <- (Hσ n); [|auto].
+  rewrite <- (Hσ n0); auto.
+Qed.
+
+Lemma dual_interp_fv_ext : forall A σ σ' t,
+  (forall n, fv_formula A n -> σ n = σ' n) -> dual (interp A σ) t -> dual (interp A σ') t.
+Proof.
+intros * Hσ rt π rπ.
+eapply rt, interp_fv_ext, rπ.
+intros; symmetry; auto.
+Qed.
+
+Lemma interp_env_unique : forall Σ σ τ n,
+  interp_env Σ σ -> interp_env Σ τ -> n < length Σ -> σ n = τ n.
+Proof.
+induction Σ as [|X Σ]; intros * Hσ Hτ Hlen; cbn in *.
++ inversion Hlen.
++ destruct Hσ as [Hσ0 Hσ], Hτ as [Hτ0 Hτ], n as [|n].
+  - congruence.
+  - apply (IHΣ (shift >> σ) (shift >> τ)); auto.
+    apply le_S_n in Hlen; assumption.
+Qed.
+
+Lemma pick_reflectf {em : em} : forall Σ a φ,
+  (forall n, fv_formula φ (S (S n)) -> n < length Σ) ->
+  {P : dom a -> term -> V | reflectf Σ a P φ}.
+Proof.
+intros Σ a φ Hφ.
 unfold reflectf.
 pose (v₀ := sup False (False_rect _) (False_rect _)).
-assert (dp : forall (P : V * stack * (nat -> V) -> Prop), {b | forall c, P b -> P c}).
+assert (dp : forall (P : V -> Prop), {b | (exists c, P c) -> P b}).
 { intros P.
-  destruct (em {b | ~ P b}) as [[b]|k].
+  destruct (em {b | P b}) as [[b]|k].
   + exists b; intuition.
-  + exists (v₀, sNil, fun _ => v₀); intros c Hc; destruct (em (P c)); [auto|].
+  + exists v₀; intros [c Hc]; destruct (em (P v₀)); [auto|].
     elim k; exists c; auto. }
-pose (Q := fun (x : dom a) (p : V * stack * (nat -> V)) =>
-  forall (c := fst (fst p)) (π := snd (fst p)) (σ := snd p), interp φ (c .: (img a x .: σ)) π).
-assert (f : forall x : dom a, {b | forall c, Q x b -> Q x c}).
-{ intros x; apply dp. }
-exists (fun p => fst (fst (proj1_sig (f p)))).
-intros x σ c π rπ.
+pose (Q := fun (x : dom a) (t : term) (p : V) =>
+  forall (c := p) σ, interp_env Σ σ -> dual (interp φ (c .: (img a x .: σ))) t).
+assert (f : forall (x : dom a) (t : term), {b | (exists c, Q x t c) -> Q x t b}).
+{ intros x t; apply dp. }
+exists (fun x t => proj1_sig (f x t)).
+intros x σ c t rσ rt.
 destruct (f x) as [b Hb]; cbn in *.
-apply (Hb (c, π, σ)).
-unfold Q.
-Abort.
+apply Hb; [|auto]; exists c; unfold Q.
+intros τ rτ; eapply dual_interp_fv_ext; [|apply rt].
+intros [|[|n]] Hn; auto; cbn.
+apply Hφ in Hn; eapply interp_env_unique; eauto.
+Qed.
 
-Lemma vcoll_spec : forall a (P : dom a -> V) φ XXX,
-  reflectf a P φ ->
-  [nil,, a,, vcoll a P | nil ⊢
+Lemma vcoll_spec : forall Σ a (P : dom a -> term -> V) φ XXX (τ := Core.up_term_term (Core.up_term_term (shift >> shift))),
+  reflectf Σ a P φ ->
+  [Σ,, a,, vcoll a P | nil ⊢
     tLambda (tContra (tLambda (tLambda (tApp (tRel 2) (tApp (tApp (tApp tUnit XXX) XXX) XXX))))) :
-      fForall (fImpl (fMemP 0 2) (fImpl (fExists φ) (fExists (fAnd (fMemP 0 2) φ)))) ].
+      fForall (fImpl (fMemP 0 2) (fImpl (fExists (subst_formula τ φ)) (fExists (fAnd (fMemP 0 2) (subst_formula τ φ))))) ].
 Proof.
 intros * HP.
 eapply realizes_forall_intro; intros b.
@@ -396,7 +460,7 @@ apply realizes_lam.
 unfold fExists; apply realizes_contrapositive.
 apply realizes_lam, realizes_forall_intro; intros c; apply realizes_lam.
 match goal with [ |- [_ | ?Γ ⊢ _ : _ ] ] =>
-assert (prf : [nil,, a,, vcoll a P | Γ ⊢ tUnit : fForall (fImpl (fForall (fImpl φ (fMem 0 2))) (fForall (fImpl φ (fMem 1 3)))) ])
+assert (prf : [Σ,, a,, vcoll a P | Γ ⊢ tUnit : fForall (fImpl (fForall (fImpl (subst_formula τ φ) (fMem 0 2))) (fForall (fImpl (subst_formula τ φ) (fMem 1 3)))) ])
 end.
 { apply vcoll_spec_aux; auto. }
 apply realizes_inst with (a := b) in prf.
@@ -406,6 +470,19 @@ eapply realizes_app; [apply realizes_var; reflexivity|]; unfold Core.subst_term,
 eapply realizes_app; [eapply realizes_app; [eapply realizes_app|]|].
 + eapply realizes_subtype.
   2:{ unfold Core.subst_term, funcomp, shift in *; cbn in *.
+Abort.
+
+(* (forall x ε a, exists y ε b, φ{x, y}) -> exists f, forall x ε a, φ{x, f x} *)
+(* (forall x ε a, exists y ε b, φ{x, y}) <-> (forall x, (forall y, φ{x, y} -> y ε̷ b) -> x ε̷ a) *)
+Lemma vchoice : forall a b φ XXX,
+  [nil,, a,, b | nil ⊢ tLambda XXX : fImpl (fForall (fImpl (fForall (fImpl φ (fMem 0 1))) (fMem 0 2))) fBot].
+Proof.
+intros *.
+apply realizes_lam.
+intros σ γ π rσ rγ rπ.
+destruct rσ as (σ0&σ1&?); cbn in *.
+destruct rγ as (r0&?); cbn in *.
+unfold funcomp, shift in *; cbn in *.
 Abort.
 
 End Validity.
