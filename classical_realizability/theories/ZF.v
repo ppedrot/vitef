@@ -278,21 +278,22 @@ Lemma vcoll_spec : forall Σ a (P : dom a -> term -> V) φ XXX (τ := Core.up_te
       fForall (fImpl (fMemP 0 2) (fImpl (fExists (subst_formula τ φ)) (fExists (fAnd (fMemP 0 2) (subst_formula τ φ))))) ].
 Proof.
 intros * HP.
-eapply realizes_forall_intro; intros b.
+eapply realizes_forall_intro; intros b; cbn.
 apply realizes_lam.
 unfold fExists; apply realizes_contrapositive.
 apply realizes_lam, realizes_forall_intro; intros c; apply realizes_lam.
+simpl_subst.
 match goal with [ |- [_ | ?Γ ⊢ _ : _ ] ] =>
 assert (prf : [Σ,, a,, vcoll a P | Γ ⊢ tUnit : fForall (fImpl (fForall (fImpl (subst_formula τ φ) (fMem 0 2))) (fForall (fImpl (subst_formula τ φ) (fMem 1 3)))) ])
 end.
 { apply vcoll_spec_aux; auto. }
 apply realizes_inst with (a := b) in prf.
+autorewrite with subst in prf.
 apply realizes_inst with (a := c) in prf.
-cbn in prf.
-eapply realizes_app; [apply realizes_var; reflexivity|]; unfold Core.subst_term, shift.
+autorewrite with subst in prf.
+eapply realizes_app; [apply realizes_var; reflexivity|].
 eapply realizes_app; [eapply realizes_app; [eapply realizes_app|]|].
 + eapply realizes_subtype.
-  2:{ unfold Core.subst_term, funcomp, shift in *; cbn in *.
 Abort.
 
 (* (forall x ε a, exists y ε b, φ{x, y}) -> exists f, forall x ε a, φ{x, f x} *)

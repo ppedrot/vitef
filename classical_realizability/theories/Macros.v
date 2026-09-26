@@ -12,6 +12,78 @@ Definition tUnit {I : Instr} := tLambda (tRel 0).
 Definition tExists {I : Instr} t := tLambda (tApp (tRel 0) (ren_term shift t)).
 Definition tPair {I : Instr} t u := tLambda (tApp (tApp (tRel 0) (ren_term shift t)) (ren_term shift u)).
 
+Lemma subst_formula_compose : forall A σ σ',
+  subst_formula σ (subst_formula σ' A) = subst_formula (σ' >> σ) A.
+Proof.
+intros; apply substSubst_formula.
+Qed.
+
+Lemma subst_ctx_nil : forall σ, subst_ctx σ nil = nil.
+Proof.
+reflexivity.
+Qed.
+
+Lemma subst_ctx_cons : forall Γ A σ, subst_ctx σ (Γ,, A)%context = ((subst_ctx σ Γ),, subst_formula σ A)%context.
+Proof.
+reflexivity.
+Qed.
+
+Lemma fForall_subst : forall A σ, subst_formula σ (fForall A) = fForall (subst_formula (up_ren σ) A).
+Proof.
+reflexivity.
+Qed.
+
+Lemma fImpl_subst : forall A B σ, subst_formula σ (fImpl A B) = fImpl (subst_formula σ A) (subst_formula σ B).
+Proof.
+reflexivity.
+Qed.
+
+Lemma fMem_subst : forall m n σ, subst_formula σ (fMem m n) = fMem (σ m) (σ n).
+Proof.
+reflexivity.
+Qed.
+
+Lemma fNot_subst : forall A σ, subst_formula σ (fNot A) = fNot (subst_formula σ A).
+Proof.
+reflexivity.
+Qed.
+
+Lemma fMemP_subst : forall m n σ, subst_formula σ (fMemP m n) = fMemP (σ m) (σ n).
+Proof.
+reflexivity.
+Qed.
+
+Lemma fExists_subst : forall A σ, subst_formula σ (fExists A) = fExists (subst_formula (up_ren σ) A).
+Proof.
+reflexivity.
+Qed.
+
+Lemma fAnd_subst : forall A B σ, subst_formula σ (fAnd A B) = fAnd (subst_formula σ A) (subst_formula σ B).
+Proof.
+reflexivity.
+Qed.
+
+Lemma fIff_subst : forall A B σ, subst_formula σ (fIff A B) = fIff (subst_formula σ A) (subst_formula σ B).
+Proof.
+reflexivity.
+Qed.
+
+Create Rewrite HintDb subst.
+
+Hint Rewrite subst_formula_compose : subst.
+Hint Rewrite subst_ctx_nil : subst.
+Hint Rewrite subst_ctx_cons : subst.
+Hint Rewrite fForall_subst : subst.
+Hint Rewrite fImpl_subst : subst.
+Hint Rewrite fMem_subst : subst.
+Hint Rewrite fNot_subst : subst.
+Hint Rewrite fMemP_subst : subst.
+Hint Rewrite fExists_subst : subst.
+Hint Rewrite fAnd_subst : subst.
+Hint Rewrite fIff_subst : subst.
+
+Ltac simpl_subst := autorewrite with subst.
+
 Section Validity.
 
 Context {I IR F} {BS : @BotSpec I IR F}.
