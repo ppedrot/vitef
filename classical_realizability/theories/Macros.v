@@ -2,10 +2,6 @@ From ZFKrivine Require Import core unscoped Formula Lambda Machine Model Validit
 
 Import CombineNotations.
 
-Definition dom {I : Instr} (a : V) : U := match a with sup X f fπ => X end.
-Definition img {I : Instr} (a : V) (x : dom a) : V := match a return dom a -> V with sup X f fπ => f end x.
-Definition out {I : Instr} (a : V) (x : dom a) : stack := match a return dom a -> stack with sup X f fπ => fπ end x.
-
 Definition fNot A := fImpl A fBot.
 Definition fMemP x y := fImpl (fMem x y) fBot.
 Definition fExists A := fNot (fForall (fNot A)).
@@ -99,22 +95,6 @@ replace (σ n) with b by (symmetry; eapply interp_env_mem; eassumption).
 eapply H; eassumption.
 Qed.
 
-Lemma dual_interp_ext : forall A σ σ' t,
-  (forall n, σ n = σ' n) -> dual (interp A σ) t -> dual (interp A σ') t.
-Proof.
-intros * Hσ rt π rπ.
-eapply rt, interp_ext, rπ.
-intros; auto.
-Qed.
-
-Lemma dual_interp_subst : forall A σ σ' t,
-  dual (interp (subst_formula σ A) σ') t <-> dual (interp A (σ >> σ')) t.
-Proof.
-intros *; split; intros rt π rπ.
-+ apply interp_subst in rπ; eauto.
-+ apply rt, interp_subst; eauto.
-Qed.
-
 Definition tContra t := tLambda (tLambda (tApp (tRel 1) (tApp (ren_term (shift >> shift) t) (tRel 0)))).
 
 Lemma realizes_contrapositive : forall Σ Γ A B t,
@@ -137,50 +117,6 @@ apply rt with (σ := shift >> σ).
 + apply rσ.
 + now apply interp_ctx_subst.
 + now apply interp_subst.
-Qed.
-
-Fixpoint fv_formula (A : formula) (n : nat) : Prop :=
-match A with
-| fBot => False
-| fForall A => fv_formula A (S n)
-| fImpl A B => fv_formula A n \/ fv_formula B n
-| fMem x y => n = x \/ n = y
-| fEqual x y => n = x \/ n = y
-end.
-
-Lemma interp_fv_ext : forall A σ σ' π,
-  (forall n, fv_formula A n -> σ n = σ' n) -> interp A σ π -> interp A σ' π.
-Proof.
-induction A; intros σ σ' π Hσ rπ; cbn in *; auto.
-+ destruct rπ as [x rπ]; exists x; eapply IHA; [|eauto].
-  intros [|n]; eauto.
-+ destruct rπ as [t π rt rπ]; constructor.
-  - intros ρ rρ; eapply rt, IHA1; [|eauto].
-    intros; symmetry; eauto.
-  - eapply IHA2; [|eauto]; eauto.
-+ rewrite <- (Hσ n); [|auto].
-  rewrite <- (Hσ n0); auto.
-+ rewrite <- (Hσ n); [|auto].
-  rewrite <- (Hσ n0); auto.
-Qed.
-
-Lemma dual_interp_fv_ext : forall A σ σ' t,
-  (forall n, fv_formula A n -> σ n = σ' n) -> dual (interp A σ) t -> dual (interp A σ') t.
-Proof.
-intros * Hσ rt π rπ.
-eapply rt, interp_fv_ext, rπ.
-intros; symmetry; auto.
-Qed.
-
-Lemma interp_env_unique : forall Σ σ τ n,
-  interp_env Σ σ -> interp_env Σ τ -> n < length Σ -> σ n = τ n.
-Proof.
-induction Σ as [|X Σ]; intros * Hσ Hτ Hlen; cbn in *.
-+ inversion Hlen.
-+ destruct Hσ as [Hσ0 Hσ], Hτ as [Hτ0 Hτ], n as [|n].
-  - congruence.
-  - apply (IHΣ (shift >> σ) (shift >> τ)); auto.
-    apply le_S_n in Hlen; assumption.
 Qed.
 
 End Validity.
