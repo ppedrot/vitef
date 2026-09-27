@@ -271,30 +271,43 @@ intros [|[|n]] Hn; auto; cbn.
 apply Hφ in Hn; eapply interp_env_unique; eauto.
 Qed.
 
-Lemma vcoll_spec : forall Σ a (P : dom a -> term -> V) φ XXX (τ := Core.up_term_term (Core.up_term_term (shift >> shift))),
+Lemma vcoll_spec : forall Σ a (P : dom a -> term -> V) φ (τ := Core.up_term_term (Core.up_term_term (shift >> shift))),
   reflectf Σ a P φ ->
   [Σ,, a,, vcoll a P | nil ⊢
-    tLambda (tContra (tLambda (tLambda (tApp (tRel 2) (tApp (tApp (tApp tUnit XXX) XXX) XXX))))) :
+    tLambda (tContra (tLambda (tLambda (tApp (tRel 2)
+      (tApp (tApp tUnit (tApp (tLambda (tLambda (tApp tCallcc (tLambda (tApp (tRel 2) (tPair (tRel 0) (tRel 1))))))) (tRel 1))) (tRel 0)))))) :
       fForall (fImpl (fMemP 0 2) (fImpl (fExists (subst_formula τ φ)) (fExists (fAnd (fMemP 0 2) (subst_formula τ φ))))) ].
 Proof.
 intros * HP.
 eapply realizes_forall_intro; intros b; cbn.
 apply realizes_lam.
 unfold fExists; apply realizes_contrapositive.
-apply realizes_lam, realizes_forall_intro; intros c; apply realizes_lam.
-simpl_subst.
+apply realizes_lam. apply realizes_forall_intro; intros c; apply realizes_lam; simpl_subst.
+eapply realizes_app with (fMem 1 3); [eapply realizes_var; reflexivity|].
 match goal with [ |- [_ | ?Γ ⊢ _ : _ ] ] =>
-assert (prf : [Σ,, a,, vcoll a P | Γ ⊢ tUnit : fForall (fImpl (fForall (fImpl (subst_formula τ φ) (fMem 0 2))) (fForall (fImpl (subst_formula τ φ) (fMem 1 3)))) ])
+assert (prf : [Σ,, a,, vcoll a P | nil ⊢ tUnit : fForall (fImpl (fForall (fImpl (subst_formula τ φ) (fMem 0 2))) (fForall (fImpl (subst_formula τ φ) (fMem 1 3)))) ])
 end.
 { apply vcoll_spec_aux; auto. }
-apply realizes_inst with (a := b) in prf.
+eapply realizes_forall_elim with (a := b) in prf.
 autorewrite with subst in prf.
-apply realizes_inst with (a := c) in prf.
+eapply realizes_subtype in prf; [|apply subtype_impl_forall].
+eapply realizes_forall_elim with (a := c) in prf.
 autorewrite with subst in prf.
-eapply realizes_app; [apply realizes_var; reflexivity|].
-eapply realizes_app; [eapply realizes_app; [eapply realizes_app|]|].
-+ eapply realizes_subtype.
-Abort.
+eapply realizes_app; [eapply realizes_app|].
++ do 3 (change tUnit with (ren_term shift tUnit); eapply realizes_wkn).
+  apply prf.
++ clear prf.
+  eapply realizes_forall_map; [eapply realizes_var; reflexivity|].
+  intros d; simpl_subst.
+  do 2 apply realizes_lam.
+  eapply realizes_app; [apply realizes_cc|].
+  apply realizes_lam.
+  eapply realizes_app; [apply realizes_var; reflexivity|].
+  eapply realizes_and_intro.
+  - eapply realizes_var; reflexivity.
+  - eapply realizes_var; reflexivity.
++ apply realizes_var; reflexivity.
+Qed.
 
 (* (forall x ε a, exists y ε b, φ{x, y}) -> exists f, forall x ε a, φ{x, f x} *)
 (* (forall x ε a, exists y ε b, φ{x, y}) <-> (forall x, (forall y, φ{x, y} -> y ε̷ b) -> x ε̷ a) *)

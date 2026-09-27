@@ -191,4 +191,14 @@ apply rt with (σ := shift >> σ).
 + now apply interp_subst.
 Qed.
 
+Lemma realizes_forall_map : forall Σ Γ A B f t,
+  [Σ | Γ ⊢ t : fForall A] -> (forall a, [Σ,, a | subst_ctx shift Γ ⊢ f : fImpl A B]) ->
+  [Σ | Γ ⊢ tApp f t : fForall B].
+Proof.
+intros * rt rf.
+apply realizes_forall_intro; intros a.
+eapply realizes_app; [apply rf|].
+now apply realizes_forall_elim.
+Qed.
+
 End Validity.
