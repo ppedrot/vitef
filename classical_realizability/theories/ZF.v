@@ -212,7 +212,7 @@ Definition vcoll (a : V) (P : dom a -> term -> V) : V :=
   sup (prod (dom a) term) (fun p => P (fst p) (snd p)) (fun p => out a (fst p)).
 (* vcoll a φ := { d : V | forall c : dom a, forall t : term, ⊩ t : φ{img a c, d} *)
 
-(* [P] is such that [⊢ ∀xεa. φ{x, P x}] *)
+(* [P] is such that [⊢ xεa → (∃y. φ{x, y}) → φ{x, P x t}] *)
 Definition reflectf Σ a (P : dom a -> term -> V) (φ : formula) : Prop :=
   (forall (x : dom a) σ c t, interp_env Σ σ -> dual (interp φ (c .: (img a x .: σ))) t -> dual (interp φ (P x t .: (img a x .: σ))) t).
 
