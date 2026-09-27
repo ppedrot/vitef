@@ -6,6 +6,37 @@ Section Validity.
 
 Context {I IR F} {BS : @BotSpec I IR F}.
 
+(* (∀x. (∀y. φ{y} → y ε̷ x) → ¬φ{x}) → (∀x. ¬φ{x}) *)
+Lemma vfoundation_aux : forall Σ Γ φ,
+  [Σ | Γ ⊢ tFix : fImpl (fForall (fImpl (fForall (fImpl (subst_formula (up_ren shift) φ) (fMem 0 1))) (fNot φ))) (fForall (fNot φ))].
+Proof.
+intros * σ γ π rσ rγ rπ; cbn - [tFix] in *.
+change (subst_term γ tFix) with tFix.
+destruct rπ as [t π rt rπ].
+destruct rπ as [a rπ].
+revert π rπ.
+(* destruct rπ as [u π ru _]. *)
+(* revert t u π rt ru. *)
+induction a as [X f IHf fπ].
+(* intros t u π rt ru. *)
+intros π rπ.
+unfold tFix; eapply bot_step; [constructor|].
+unfold tDelta at 1; eapply bot_step; [constructor|]; cbn; eapply bot_step; [constructor|]; cbn.
+eapply bot_step; [constructor|].
+change ⟨t | (tApp tFix t) · π⟩ ∊ ⊥.
+apply rt; clear rt.
+eexists (sup X f fπ).
+constructor; [|auto].
+intros ρ rρ; eapply bot_step; [constructor|].
+destruct rρ as [a rρ].
+destruct rρ as [u ρ ru rρ]; cbn in *.
+destruct rρ as (x&?&?); subst.
+apply (IHf x); constructor; [|auto].
+apply -> dual_interp_subst in ru; cbn in *.
+eapply dual_interp_ext; [|exact ru].
+intros [|n]; reflexivity.
+Qed.
+
 Definition vcompr (a : V) (P : V -> stack -> Prop) :=
   match a with sup X f fπ =>
     sup {x : X & { π : stack | interp_impl (P (f x)) (interp_mem (f x) a) π }}

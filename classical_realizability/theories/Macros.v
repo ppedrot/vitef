@@ -11,6 +11,8 @@ Definition fIff A B := fAnd (fImpl A B) (fImpl B A).
 Definition tUnit {I : Instr} := tLambda (tRel 0).
 Definition tExists {I : Instr} t := tLambda (tApp (tRel 0) (ren_term shift t)).
 Definition tPair {I : Instr} t u := tLambda (tApp (tApp (tRel 0) (ren_term shift t)) (ren_term shift u)).
+Definition tDelta {I : Instr} := tLambda (tLambda (tApp (tRel 0) (tApp (tApp (tRel 1) (tRel 1)) (tRel 0)))).
+Definition tFix {I : Instr} := tApp tDelta tDelta.
 
 Lemma subst_formula_compose : forall A σ σ',
   subst_formula σ (subst_formula σ' A) = subst_formula (σ' >> σ) A.
