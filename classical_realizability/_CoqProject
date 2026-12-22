@@ -9,3 +9,4 @@ theories/Validity.v
 theories/Macros.v
 theories/ZF.v
 theories/aczel.v
+theories/Choice.v
