@@ -41,8 +41,22 @@ Inductive interp_mem : forall (a b : V) (π : stack), Prop :=
 | interp_mem_intro : forall (X : U) f fπ x, interp_mem (f x) (sup X f fπ) (fπ x).
 *)
 
-(* TODO *)
-Axiom interp_equal : forall (a b : V) (π : stack), Prop.
+(** Extensional equality, as the bisimulation
+
+    a ≈ b ≡ (∀x ε a) (∃y ε b) x ≈ y  ∧  (∀y ε b) (∃x ε a) x ≈ y
+
+  with the relativized quantifiers (∀x ε a) φ ≡ ∀x (¬φ ⇒ x ε̸ a) and
+  (∃y ε b) φ ≡ ¬∀y (φ ⇒ y ε̸ b), and up to a double negation. *)
+
+Fixpoint interp_equal (a b : V) {struct a} : stack -> Prop :=
+match a, b with
+| sup X f fπ, sup Y g gπ =>
+  let sub_l := fun π => exists x t, π = t · fπ x /\
+    dual (fun π => exists y u, π = u · gπ y /\ dual (interp_equal (f x) (g y)) u) t in
+  let sub_r := fun π => exists y t, π = t · gπ y /\
+    dual (fun π => exists x u, π = u · fπ x /\ dual (interp_equal (f x) (g y)) u) t in
+  interp_impl (interp_impl sub_l (interp_impl sub_r (fun _ => True))) (fun _ => True)
+end.
 
 Fixpoint interp (A : formula) (σ : nat -> V) : stack -> Prop :=
 match A with
