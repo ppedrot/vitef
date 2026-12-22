@@ -98,26 +98,26 @@ intros m n σ π; cbn [interp fEqual_unfold fAnd fNot].
 remember (σ m) as a; remember (σ n) as b.
 destruct a as [X f fπ], b as [Y g gπ]; cbn [interp_equal].
 assert (Hl : forall π,
-  (exists x t, π = t · fπ x /\ dual (fun π => exists y u, π = u · gπ y /\ dual (interp_equal (f x) (g y)) u) t) <->
+  (exists x, interp_impl (fun π => exists y, interp_impl (interp_equal (f x) (g y)) (fun ρ => ρ = gπ y) π) (fun ρ => ρ = fπ x) π) <->
   interp (fForall (fImpl (fForall (fImpl (fEqual 1 0) (fMem 0 (S (S n))))) (fMem 0 (S m)))) σ π).
 { intros ρ; cbn; rewrite <- Heqa, <- Heqb; cbn; split.
-  + intros (x&t&?&rt); subst; exists (f x); constructor; [|now exists x].
-    intros ρ (d&rρ); destruct rρ as [u ρ ru (y&?&?)]; subst.
-    apply rt; exists y, u; auto.
-  + intros (c&rρ); destruct rρ as [t ρ rt (x&?&?)]; subst.
-    exists x, t; split; auto.
-    intros ρ (y&u&?&ru); subst; apply rt.
+  + intros (x&rρ); destruct rρ as [t ρ rt ->]; exists (f x); constructor; [|now exists x].
+    intros ρ (d&rρ); destruct rρ as [u ρ ru (y&->&->)].
+    apply rt; exists y; constructor; auto.
+  + intros (c&rρ); destruct rρ as [t ρ rt (x&->&->)].
+    exists x; constructor; [|reflexivity].
+    intros ρ (y&rρ); destruct rρ as [u ρ ru ->]; apply rt.
     exists (g y); constructor; [auto|now exists y]. }
 assert (Hr : forall π,
-  (exists y t, π = t · gπ y /\ dual (fun π => exists x u, π = u · fπ x /\ dual (interp_equal (f x) (g y)) u) t) <->
+  (exists y, interp_impl (fun π => exists x, interp_impl (interp_equal (f x) (g y)) (fun ρ => ρ = fπ x) π) (fun ρ => ρ = gπ y) π) <->
   interp (fForall (fImpl (fForall (fImpl (fEqual 0 1) (fMem 0 (S (S m))))) (fMem 0 (S n)))) σ π).
 { intros ρ; cbn; rewrite <- Heqa, <- Heqb; cbn; split.
-  + intros (y&t&?&rt); subst; exists (g y); constructor; [|now exists y].
-    intros ρ (c&rρ); destruct rρ as [u ρ ru (x&?&?)]; subst.
-    apply rt; exists x, u; auto.
-  + intros (d&rρ); destruct rρ as [t ρ rt (y&?&?)]; subst.
-    exists y, t; split; auto.
-    intros ρ (x&u&?&ru); subst; apply rt.
+  + intros (y&rρ); destruct rρ as [t ρ rt ->]; exists (g y); constructor; [|now exists y].
+    intros ρ (c&rρ); destruct rρ as [u ρ ru (x&->&->)].
+    apply rt; exists x; constructor; auto.
+  + intros (d&rρ); destruct rρ as [t ρ rt (y&->&->)].
+    exists y; constructor; [|reflexivity].
+    intros ρ (x&rρ); destruct rρ as [u ρ ru ->]; apply rt.
     exists (f x); constructor; [auto|now exists x]. }
 split; intros rπ; destruct rπ as [t π rt _]; constructor; auto;
 intros ρ rρ; apply rt; destruct rρ as [u ρ ru rρ]; destruct rρ as [v ρ rv _];

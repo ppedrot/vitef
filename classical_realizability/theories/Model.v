@@ -51,10 +51,12 @@ Inductive interp_mem : forall (a b : V) (π : stack), Prop :=
 Fixpoint interp_equal (a b : V) {struct a} : stack -> Prop :=
 match a, b with
 | sup X f fπ, sup Y g gπ =>
-  let sub_l := fun π => exists x t, π = t · fπ x /\
-    dual (fun π => exists y u, π = u · gπ y /\ dual (interp_equal (f x) (g y)) u) t in
-  let sub_r := fun π => exists y t, π = t · gπ y /\
-    dual (fun π => exists x u, π = u · fπ x /\ dual (interp_equal (f x) (g y)) u) t in
+  let sub_l := fun π => exists x, interp_impl
+    (fun π => exists y, interp_impl (interp_equal (f x) (g y)) (fun ρ => ρ = gπ y) π)
+    (fun ρ => ρ = fπ x) π in
+  let sub_r := fun π => exists y, interp_impl
+    (fun π => exists x, interp_impl (interp_equal (f x) (g y)) (fun ρ => ρ = fπ x) π)
+    (fun ρ => ρ = gπ y) π in
   interp_impl (interp_impl sub_l (interp_impl sub_r (fun _ => True))) (fun _ => True)
 end.
 

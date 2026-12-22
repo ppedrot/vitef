@@ -10,3 +10,4 @@ theories/Macros.v
 theories/ZF.v
 theories/aczel.v
 theories/Choice.v
+theories/Extensional.v
